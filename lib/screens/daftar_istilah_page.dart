@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/istilah.dart';
 import '../services/istilah_storage.dart';
+import 'form_istilah_page.dart';
 
 // Fungsi pengurut tunggal agar daftar istilah selalu urut abjad
 // tanpa membedakan huruf besar dan kecil.
@@ -46,12 +47,9 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
     try {
       final dataTersimpan = await _storage.loadIstilah();
 
-      // TODO hapus dummy
-      final dataAwal = dataTersimpan.isEmpty ? _buatDataDummy() : dataTersimpan;
-
       if (!mounted) return;
       setState(() {
-        _daftarIstilah = urutkanIstilah(dataAwal);
+        _daftarIstilah = urutkanIstilah(dataTersimpan);
         _sedangMemuat = false;
       });
     } catch (_) {
@@ -63,49 +61,34 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
     }
   }
 
-  // TODO hapus dummy
-  List<Istilah> _buatDataDummy() {
-    return const [
-      Istilah(
-        id: 'dummy-1',
-        istilah: 'Router',
-        arti:
-            'Perangkat jaringan yang meneruskan paket data antar jaringan berdasarkan alamat IP tujuan.',
-        contohPenggunaan:
-            'Router di rumah menghubungkan laptop dan ponsel ke jaringan internet.',
-        kategori: 'Jaringan',
+  // Membuka halaman form tambah istilah, lalu menyimpan hasilnya jika ada.
+  Future<void> _bukaFormTambah() async {
+    final istilahBaru = await Navigator.push<Istilah>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FormIstilahPage(daftarIstilah: _daftarIstilah),
       ),
-      Istilah(
-        id: 'dummy-2',
-        istilah: 'Variabel',
-        arti:
-            'Wadah bernama di dalam memori untuk menyimpan nilai yang dapat dibaca atau diubah saat program berjalan.',
-        contohPenggunaan:
-            'Variabel jumlahData digunakan untuk menghitung total istilah yang tersimpan.',
-        kategori: 'Pemrograman',
-      ),
-      Istilah(
-        id: 'dummy-3',
-        istilah: 'Primary Key',
-        arti:
-            'Kolom atau kombinasi kolom yang mengidentifikasi setiap baris data secara unik di dalam tabel.',
-        contohPenggunaan:
-            'Kolom id_mahasiswa dijadikan primary key pada tabel mahasiswa.',
-        kategori: 'Basis Data',
-      ),
-    ];
-  }
+    );
 
-  // Placeholder sementara untuk tombol tambah sebelum halaman form dibuat.
-  void _tampilkanInfoTambahSementara() {
-    // TODO: arahkan ke halaman form tambah istilah dengan Navigator.push.
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Form tambah istilah belum tersedia pada tahap ini.'),
-        ),
-      );
+    if (istilahBaru == null) return;
+
+    final daftarBaru = urutkanIstilah([..._daftarIstilah, istilahBaru]);
+    try {
+      await _storage.saveIstilah(daftarBaru);
+      if (!mounted) return;
+      setState(() {
+        _daftarIstilah = daftarBaru;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Gagal menyimpan istilah baru ke penyimpanan lokal.'),
+          ),
+        );
+    }
   }
 
   @override
@@ -134,10 +117,9 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
           ),
         ),
       ),
-      // TODO: sambungkan tombol ini ke halaman form istilah pada tahap berikutnya.
       floatingActionButton: FloatingActionButton(
-        onPressed: _tampilkanInfoTambahSementara,
-        tooltip: 'Tambah istilah (segera hadir)',
+        onPressed: _bukaFormTambah,
+        tooltip: 'Tambah istilah',
         backgroundColor: const Color(0xFF0F5C6E),
         foregroundColor: Colors.white,
         child: const Icon(Icons.add),
