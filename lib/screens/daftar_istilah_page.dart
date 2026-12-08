@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/istilah.dart';
 import '../services/istilah_storage.dart';
+import 'detail_istilah_page.dart';
 import 'form_istilah_page.dart';
 
 // Fungsi pengurut tunggal agar daftar istilah selalu urut abjad
@@ -86,6 +87,55 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
         ..showSnackBar(
           const SnackBar(
             content: Text('Gagal menyimpan istilah baru ke penyimpanan lokal.'),
+          ),
+        );
+    }
+  }
+
+  // Membuka halaman detail, lalu memperbarui atau menghapus data berdasarkan id.
+  Future<void> _bukaDetailIstilah(Istilah istilah) async {
+    final hasil = await Navigator.push<HasilDetailIstilah>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => DetailIstilahPage(
+          istilah: istilah,
+          daftarIstilah: _daftarIstilah,
+        ),
+      ),
+    );
+
+    if (hasil == null) return;
+
+    List<Istilah> daftarBaru;
+    if (hasil.dihapus) {
+      // Hapus berdasarkan id istilah, bukan indeks daftar.
+      daftarBaru = _daftarIstilah
+          .where((item) => item.id != istilah.id)
+          .toList();
+    } else if (hasil.istilahDiperbarui != null) {
+      final diperbarui = hasil.istilahDiperbarui!;
+      // Ubah berdasarkan id istilah, bukan indeks daftar.
+      daftarBaru = _daftarIstilah
+          .map((item) => item.id == diperbarui.id ? diperbarui : item)
+          .toList();
+    } else {
+      return;
+    }
+
+    final daftarTerurut = urutkanIstilah(daftarBaru);
+    try {
+      await _storage.saveIstilah(daftarTerurut);
+      if (!mounted) return;
+      setState(() {
+        _daftarIstilah = daftarTerurut;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Gagal memperbarui data di penyimpanan lokal.'),
           ),
         );
     }
@@ -223,60 +273,70 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
 
   // Membangun satu kartu istilah berisi nama istilah, kategori, dan cuplikan arti.
   Widget _bangunItemIstilah(Istilah item) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: () => _bukaDetailIstilah(item),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFDCE1E8)),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFDCE1E8)),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  item.istilah,
-                  style: const TextStyle(
-                    color: Color(0xFF111827),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.istilah,
+                      style: const TextStyle(
+                        color: Color(0xFF111827),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE6F2F5),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      item.kategori,
+                      style: const TextStyle(
+                        color: Color(0xFF0D4C5B),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE6F2F5),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  item.kategori,
-                  style: const TextStyle(
-                    color: Color(0xFF0D4C5B),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+              const SizedBox(height: 8),
+              Text(
+                item.arti,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF374151),
+                  fontSize: 14,
+                  height: 1.45,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            item.arti,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF374151),
-              fontSize: 14,
-              height: 1.45,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
