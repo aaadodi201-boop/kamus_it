@@ -27,8 +27,10 @@ class DaftarIstilahPage extends StatefulWidget {
 
 class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
   final IstilahStorage _storage = IstilahStorage();
+  final TextEditingController _cariController = TextEditingController();
 
   List<Istilah> _daftarIstilah = [];
+  String _kataKunci = '';
   bool _sedangMemuat = true;
   String? _pesanError;
 
@@ -36,6 +38,34 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
   void initState() {
     super.initState();
     _muatDaftarIstilah();
+  }
+
+  @override
+  void dispose() {
+    _cariController.dispose();
+    super.dispose();
+  }
+
+  // Mengosongkan kolom pencarian dan menampilkan kembali seluruh daftar.
+  void _kosongkanPencarian() {
+    _cariController.clear();
+    setState(() {
+      _kataKunci = '';
+    });
+  }
+
+  // Memfilter tampilan berdasarkan kata kunci tanpa mengubah data asli,
+  // lalu tetap mengurutkan hasilnya melalui fungsi pengurut tunggal.
+  List<Istilah> _ambilDaftarTampil() {
+    final query = _kataKunci.trim().toLowerCase();
+    if (query.isEmpty) {
+      return urutkanIstilah(_daftarIstilah);
+    }
+
+    final hasilFilter = _daftarIstilah
+        .where((item) => item.istilah.toLowerCase().contains(query))
+        .toList();
+    return urutkanIstilah(hasilFilter);
   }
 
   // Memuat data dari SharedPreferences saat halaman dibuka.
@@ -143,8 +173,8 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Pastikan daftar yang ditampilkan selalu melewati satu fungsi pengurut.
-    final daftarTerurut = urutkanIstilah(_daftarIstilah);
+    // Daftar tampil selalu difilter dari data asli dan diurutkan lewat satu fungsi pengurut.
+    final daftarTampil = _ambilDaftarTampil();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
@@ -163,7 +193,7 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: _bangunKonten(daftarTerurut),
+            child: _bangunKonten(daftarTampil),
           ),
         ),
       ),
@@ -177,8 +207,52 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
     );
   }
 
-  // Memilih tampilan sesuai state: memuat, gagal, kosong, atau berisi data.
-  Widget _bangunKonten(List<Istilah> daftarTerurut) {
+  // Kolom pencarian langsung saat mengetik dengan tombol hapus teks.
+  Widget _bangunKolomPencarian() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: TextField(
+        controller: _cariController,
+        textInputAction: TextInputAction.search,
+        onChanged: (nilai) {
+          setState(() {
+            _kataKunci = nilai;
+          });
+        },
+        decoration: InputDecoration(
+          labelText: 'Cari istilah',
+          hintText: 'Ketik nama istilah...',
+          filled: true,
+          fillColor: Colors.white,
+          labelStyle: const TextStyle(color: Color(0xFF374151)),
+          hintStyle: const TextStyle(color: Color(0xFF6B7280)),
+          prefixIcon: const Icon(Icons.search, color: Color(0xFF4B5563)),
+          suffixIcon: _kataKunci.isNotEmpty
+              ? IconButton(
+                  onPressed: _kosongkanPencarian,
+                  tooltip: 'Hapus pencarian',
+                  icon: const Icon(Icons.close, color: Color(0xFF4B5563)),
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF6B7280)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF0F5C6E), width: 2),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Memilih tampilan sesuai state: memuat, gagal, atau kolom pencarian + daftar.
+  Widget _bangunKonten(List<Istilah> daftarTampil) {
     if (_sedangMemuat) {
       return const Center(
         child: Column(
@@ -226,7 +300,17 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
       );
     }
 
-    if (daftarTerurut.isEmpty) {
+    return Column(
+      children: [
+        _bangunKolomPencarian(),
+        Expanded(child: _bangunAreaDaftar(daftarTampil)),
+      ],
+    );
+  }
+
+  // Menampilkan pesan kosong sesuai kondisi (data kosong vs hasil cari kosong) atau daftar istilah.
+  Widget _bangunAreaDaftar(List<Istilah> daftarTampil) {
+    if (_daftarIstilah.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -257,12 +341,52 @@ class _DaftarIstilahPageState extends State<DaftarIstilahPage> {
       );
     }
 
+    if (daftarTampil.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Istilah tidak ditemukan',
+                style: TextStyle(
+                  color: Color(0xFF111827),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tidak ada istilah yang cocok dengan "${_kataKunci.trim()}".',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF4B5563),
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: _kosongkanPencarian,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F5C6E),
+                  minimumSize: const Size(120, 44),
+                ),
+                child: const Text('Hapus pencarian'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView.builder(
       // Beri ruang bawah agar item terakhir tidak tertutup FloatingActionButton.
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      itemCount: daftarTerurut.length,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      itemCount: daftarTampil.length,
       itemBuilder: (context, index) {
-        final item = daftarTerurut[index];
+        final item = daftarTampil[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _bangunItemIstilah(item),
